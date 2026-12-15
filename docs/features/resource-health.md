@@ -19,9 +19,12 @@ CFS periods. Percentage thresholds for memory, disk and CPU saturation are confi
 ## Sources and coverage
 
 CPU and memory come from metrics-server, per container, against **limits**.
-The service meter shows the most constrained container, rather than an average
-that could hide a saturated sidecar. Missing limits retain usage but omit the
-percentage. The drawer expands each pod's container measurements.
+Cards and list meters show the most constrained container. The drawer lists
+every pod and lets you sort by CPU or memory as a percentage of the pod's
+combined container limits. Usage totals require a reading for each container.
+If a container has no limit, the drawer shows usage without a percentage.
+Container alerts remain visible in the pod row. Expand a pod to see its full
+name, individual container readings, and any available history.
 
 Disk means measured filesystem usage/capacity of PVCs referenced by the service's
 actual pods, using kubelet volume metrics. It does not represent requested
