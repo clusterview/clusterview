@@ -1,15 +1,20 @@
-import { useMemo, useState } from "react";
+import { useMemo, type Ref } from "react";
 import type { Service, Snapshot, Workload } from "../api";
 import { CategoryIcon, categoryLabel } from "../components/CategoryIcon";
 import { PodPips, toneOf } from "../components/ServiceCard";
 import { ResourceBars } from "../components/ResourceHealth";
-import { healthReason } from "../health";
+import { healthReason, needsAttention } from "../health";
 import { describeSchedule } from "../format-cron";
-import { isSystemNamespace, needsAttention } from "../map/graph";
+import { isSystemNamespace } from "../map/graph";
 import "./views.css";
 
 interface Props {
+  ref: Ref<HTMLDivElement>;
   snapshot: Snapshot;
+  filter: string;
+  onFilter: (value: string) => void;
+  attentionOnly: boolean;
+  onAttentionOnly: (on: boolean) => void;
   showSystem: boolean;
   onShowSystem: (on: boolean) => void;
   selectedId: string | null;
@@ -17,22 +22,25 @@ interface Props {
 }
 
 /** Every service as a row: what needs attention first, then by namespace. */
-export function ListView({ snapshot, showSystem, onShowSystem, selectedId, onSelect }: Props) {
-  const [filter, setFilter] = useState("");
+export function ListView({
+  ref, snapshot, filter, onFilter, attentionOnly, onAttentionOnly, showSystem, onShowSystem, selectedId, onSelect,
+}: Props) {
   const workloads = useMemo(() => new Map(snapshot.workloads.map((w) => [w.id, w])), [snapshot]);
 
   const { trouble, groups } = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    const system = new Set(snapshot.services.map((s) => s.namespace).filter((ns) => isSystemNamespace(ns, snapshot.services)));
     const match = (s: Service) =>
       !q || [s.title, s.name, s.namespace, s.category, s.description ?? ""].some((x) => x.toLowerCase().includes(q));
-    const shown = snapshot.services.filter((s) => match(s) && (showSystem || !system.has(s.namespace) || needsAttention(s)));
+    const shown = snapshot.services.filter(match);
     const trouble = shown.filter(needsAttention);
-    const rest = shown.filter((s) => !needsAttention(s));
+    if (attentionOnly) return { trouble, groups: [] };
+
+    const system = new Set(snapshot.services.map((s) => s.namespace).filter((ns) => isSystemNamespace(ns, snapshot.services)));
+    const rest = shown.filter((s) => !needsAttention(s) && (showSystem || !system.has(s.namespace)));
     const groups = new Map<string, Service[]>();
     for (const s of rest) groups.set(s.namespace, [...(groups.get(s.namespace) ?? []), s]);
     return { trouble, groups: [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)) };
-  }, [snapshot, filter, showSystem]);
+  }, [snapshot, filter, attentionOnly, showSystem]);
 
   const row = (s: Service) => (
     <ServiceRow
@@ -45,29 +53,37 @@ export function ListView({ snapshot, showSystem, onShowSystem, selectedId, onSel
   );
 
   return (
-    <div className="cv-view">
+    <div className="cv-view" ref={ref}>
       <div className="cv-view-inner">
         <div className="cv-view-bar">
           <input
             className="cv-input"
             placeholder="Filter services"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => onFilter(e.target.value)}
             aria-label="Filter services"
           />
           <label className="cv-check">
-            <input type="checkbox" checked={showSystem} onChange={(e) => onShowSystem(e.target.checked)} />
-            Show cluster services
+            <input type="checkbox" checked={attentionOnly} onChange={(e) => onAttentionOnly(e.target.checked)} />
+            Needs attention only
           </label>
-          <span className="cv-muted cv-view-bar-end">
-            {snapshot.summary.services} services · {snapshot.summary.readyPods}/{snapshot.summary.pods} pods ready ·{" "}
-            {snapshot.summary.namespaces} namespaces
-          </span>
+          {!attentionOnly && (
+            <>
+              <label className="cv-check">
+                <input type="checkbox" checked={showSystem} onChange={(e) => onShowSystem(e.target.checked)} />
+                Show cluster services
+              </label>
+              <span className="cv-muted cv-view-bar-end">
+                {snapshot.summary.services} services · {snapshot.summary.readyPods}/{snapshot.summary.pods} pods ready ·{" "}
+                {snapshot.summary.namespaces} namespaces
+              </span>
+            </>
+          )}
         </div>
 
         {trouble.length > 0 && (
           <section className="cv-list-group is-trouble">
-            <h2>Needs attention</h2>
+            <h2>Needs attention <span className="cv-count">{trouble.length}</span></h2>
             <ul className="cv-rows">{trouble.map(row)}</ul>
           </section>
         )}
@@ -79,7 +95,11 @@ export function ListView({ snapshot, showSystem, onShowSystem, selectedId, onSel
             <ul className="cv-rows">{services.map(row)}</ul>
           </section>
         ))}
-        {!trouble.length && !groups.length && <p className="cv-empty-note">No services match “{filter}”.</p>}
+        {!trouble.length && !groups.length && (
+          <p className="cv-empty-note">
+            {attentionOnly && !filter.trim() ? "No services need attention." : `No services match “${filter}”.`}
+          </p>
+        )}
       </div>
     </div>
   );

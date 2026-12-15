@@ -16,7 +16,7 @@ import {
 import { useLive } from "./useLive";
 import { useTheme } from "./useTheme";
 import { ServiceMap } from "./map/ServiceMap";
-import { needsAttention } from "./map/graph";
+import { needsAttention } from "./health";
 import { ListView } from "./views/ListView";
 import { NodesView } from "./views/NodesView";
 import { ServiceDrawer } from "./drawer/ServiceDrawer";
@@ -38,6 +38,9 @@ export function App() {
   const [view, setView] = useState<View>(() =>
     ["list", "nodes"].includes(params.get("view") ?? "") ? (params.get("view") as View) : "map",
   );
+  const [listFilter, setListFilter] = useState("");
+  const [attentionOnly, setAttentionOnly] = useState(false);
+  const listViewport = useRef<HTMLDivElement>(null);
   // ?select=<service id> opens a service; handy for links and screenshots.
   const [selected, setSelected] = useState<string | null>(() => params.get("select"));
   const [showSystem, setShowSystem] = useState(false);
@@ -76,6 +79,23 @@ export function App() {
   const trouble = useMemo(() => snapshot?.services.filter(needsAttention) ?? [], [snapshot]);
   const selectedService = snapshot?.services.find((s) => s.id === selected) ?? null;
 
+  const openAttentionList = () => {
+    setSelected(null);
+    setChatOpen(false);
+    setListFilter("");
+    setAttentionOnly(true);
+    setView("list");
+    listViewport.current?.scrollTo(0, 0);
+  };
+
+  const switchView = (next: View) => {
+    if (view === "list" && next !== "list") {
+      setListFilter("");
+      setAttentionOnly(false);
+    }
+    setView(next);
+  };
+
   // Picking a service from search or the nodes view shows it where it lives.
   const goTo = (id: string) => {
     setSelected(id);
@@ -99,7 +119,7 @@ export function App() {
           {snapshot && (
             <button
               className={`cv-health ${trouble.length ? "is-bad" : "is-ok"}`}
-              onClick={() => trouble[0] && goTo(trouble[0].id)}
+              onClick={openAttentionList}
               disabled={!trouble.length}
             >
               {trouble.length ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
@@ -126,7 +146,7 @@ export function App() {
                 ["nodes", Server, "Nodes"],
               ] as const
             ).map(([v, Icon, label]) => (
-              <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+              <button key={v} aria-pressed={view === v} onClick={() => switchView(v)}>
                 <Icon size={14} /> {label}
               </button>
             ))}
@@ -184,7 +204,12 @@ export function App() {
               )}
               {view === "list" && (
                 <ListView
+                  ref={listViewport}
                   snapshot={snapshot}
+                  filter={listFilter}
+                  onFilter={setListFilter}
+                  attentionOnly={attentionOnly}
+                  onAttentionOnly={setAttentionOnly}
                   showSystem={showSystem}
                   onShowSystem={setShowSystem}
                   selectedId={selected}
