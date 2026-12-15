@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ResourceReading, Service, ServiceHealth } from "../../web/src/api.ts";
-import { healthReason, meterWidth, needsAttention, toneOf } from "../../web/src/health.ts";
+import type { PodState, ResourceReading, Service, ServiceHealth } from "../../web/src/api.ts";
+import { healthReason, meterWidth, needsAttention, summarizePodResource, toneOf } from "../../web/src/health.ts";
 import { buildGraph } from "../../web/src/map/graph.ts";
 
 const resource: ResourceReading = { state: "healthy", usage: 20, limit: 100, percent: 20, source: "metrics-server", unit: "bytes", reason: "Within thresholds" };
@@ -43,4 +43,34 @@ test("meters clamp geometry while retaining over-limit values in the reading", (
   assert.equal(meterWidth({ ...resource, percent: -1 }), 0);
   assert.equal(meterWidth({ ...resource, percent: Number.NaN }), 0);
   assert.equal(meterWidth(undefined), 0);
+});
+
+test("pod percentages use combined limits and retain individual container alerts", () => {
+  const app = { ...resource, usage: 90, percent: 90, state: "warning" } as const;
+  const sidecar = { ...resource, usage: 0, limit: 300, percent: 0 };
+  const throttling = { ...resource, state: "critical" } as const;
+  const pod = {
+    resources: [
+      { name: "app", cpu: app, memory: app },
+      { name: "sidecar", cpu: sidecar, memory: sidecar, throttling },
+    ],
+  } as PodState;
+  assert.deepEqual(summarizePodResource(pod, "cpu"), { usage: 90, percent: 22.5, alert: "critical" });
+  assert.deepEqual(summarizePodResource(pod, "memory"), { usage: 90, percent: 22.5, alert: "warning" });
+});
+
+test("a pod total requires complete usage and a percentage requires every limit", () => {
+  const missingLimit = { ...resource, usage: 0, limit: undefined, percent: undefined, state: "unknown" } as const;
+  const missingUsage = { ...missingLimit, usage: undefined };
+  const pod = {
+    resources: [
+      { name: "app", cpu: resource, memory: resource },
+      { name: "sidecar", cpu: missingLimit, memory: missingUsage },
+    ],
+  } as PodState;
+  assert.deepEqual(summarizePodResource(pod, "cpu"), { usage: 20, percent: undefined, alert: undefined });
+  assert.deepEqual(summarizePodResource(pod, "memory"), { usage: undefined, percent: undefined, alert: undefined });
+  assert.deepEqual(summarizePodResource({ ...pod, resources: undefined }, "cpu"), {
+    usage: undefined, percent: undefined, alert: undefined,
+  });
 });

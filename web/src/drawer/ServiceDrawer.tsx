@@ -110,7 +110,7 @@ export function ServiceDrawer({ service: s, snapshot, me, actions, ai, onClose, 
               </section>
             )}
 
-            <HealthDetails service={s} pods={pods} />
+            <HealthDetails service={s} pods={workloads.filter((w) => w.kind !== "Job" && w.kind !== "CronJob").flatMap((w) => w.pods)} />
 
             {s.description && (
               <section className="cv-section">
