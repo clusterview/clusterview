@@ -51,6 +51,7 @@ type config struct {
 	basePath         string
 	monitoring       monitoring.Config
 	monitoringBearer string
+	navigation       *api.Navigation
 }
 
 func main() {
@@ -99,6 +100,11 @@ func main() {
 		return
 	}
 	var err error
+	cfg.navigation, err = api.ParseNavigation(os.Getenv("CLUSTERVIEW_NAVIGATION"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	cfg.monitoring, err = monitoring.Parse(os.Getenv("CLUSTERVIEW_MONITORING"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -208,6 +214,7 @@ func run(cfg config, log *slog.Logger) error {
 	}
 	server := api.New(k, c, runner, authn, web.UI(), log)
 	server.SetBasePath(cfg.basePath)
+	server.SetNavigation(cfg.navigation)
 	if model != nil && c != nil {
 		server.SetAI(diagnose.New(model, c), api.AIInfo{Enabled: true, Model: model.Name(), Describe: cfg.ai.Describe})
 		server.SetAssistant(assistant.New(model, c))

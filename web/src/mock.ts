@@ -16,6 +16,15 @@ export async function mockResponse(path: string, body?: { serviceId?: string; me
     case "/api/v1/nodes":
       return mockNodes((mockName === "kind" ? (await import("./mock/kind.json")).default : (await import("./mock/demo.json")).default) as unknown as Snapshot);
     case "/api/v1/cluster":
+      if (mockName === "environments") return {
+        connected: true, mode: "in-cluster", serverVersion: "v1.37.0",
+        navigation: {
+          account: "Acme", cluster: "Development", defaultNamespace: "shop",
+          environments: { shop: "Store", "pr-*": "PR previews" },
+          clusters: [{ name: "Production", url: "https://prod.example.com/clusterview/" },
+            { account: "Partner", name: "Development", url: "https://dev.example.org/clusterview/" }],
+        },
+      };
       return { connected: true, mode: "kubeconfig", context: mockName === "kind" ? "kind-clusterview" : "acme-prod", serverVersion: "v1.37.0" };
     case "/api/v1/version":
       return { version: "dev", commit: "mock" };

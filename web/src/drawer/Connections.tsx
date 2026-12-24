@@ -22,7 +22,7 @@ export function Connections({ service, snapshot, onSelect }: { service: Service;
             <span className="cv-connection-main">
               <strong>{peer.title}</strong>
               <span>{peer.namespace} / {peer.name}</span>
-              <span className="cv-connection-evidence">{link.via}{link.evidence && <> · Found in {link.evidence}</>}</span>
+              <span className="cv-connection-evidence">{link.via}{link.rabbitmqVhost && <> · vhost {link.rabbitmqVhost}</>}{link.evidence && <> · Found in {link.evidence}</>}</span>
             </span>
             <StatusPill status={tone === "warning" ? "warning" : peer.status} />
           </button>

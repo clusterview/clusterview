@@ -1,6 +1,15 @@
 import { mockResponse } from "./mock";
 
+export interface Navigation {
+  account?: string;
+  cluster?: string;
+  defaultNamespace?: string;
+  environments?: Record<string, string>;
+  clusters?: { account?: string; name: string; url: string }[];
+}
+
 export interface ClusterInfo {
+  navigation?: Navigation;
   connected: boolean;
   mode?: "in-cluster" | "kubeconfig";
   context?: string;
@@ -118,6 +127,7 @@ export interface ClusterEvent {
 }
 
 export interface Link {
+  rabbitmqVhost?: string;
   from: string;
   to: string;
   via: string;

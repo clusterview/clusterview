@@ -31,12 +31,13 @@ interface Props {
   workloads: Workload[];
   selected?: boolean;
   showNamespace?: boolean;
+  shared?: boolean;
   dimmed?: boolean;
   /** Set when a service this one calls is broken. */
   dependsOnBroken?: string;
 }
 
-export function ServiceCard({ service: s, workloads, selected, showNamespace, dimmed, dependsOnBroken }: Props) {
+export function ServiceCard({ service: s, workloads, selected, showNamespace, shared, dimmed, dependsOnBroken }: Props) {
   const tone = toneOf(s);
   const pods = workloads.filter((w) => w.kind !== "Job" && w.kind !== "CronJob").flatMap((w) => w.pods);
   const problem = s.problems[0];
@@ -67,6 +68,7 @@ export function ServiceCard({ service: s, workloads, selected, showNamespace, di
         <div className="cv-card-titles">
           <h3 className="cv-card-title" title={s.title}>{s.title}</h3>
           <p className="cv-card-sub" title={`${s.namespace}/${s.name} · ${s.managedBy?.kind ?? workloads[0]?.kind ?? ""}`}>
+            {shared && <><strong title="Called from multiple namespaces">Shared</strong><span className="cv-dot-sep" /></>}
             {showNamespace && <><span>{s.namespace}</span><span className="cv-dot-sep" /></>}
             {showName && <span className="cv-mono">{s.name}</span>}
             {showName && <span className="cv-dot-sep" />}

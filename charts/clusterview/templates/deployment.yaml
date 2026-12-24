@@ -41,6 +41,10 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["--addr=:{{ .Values.service.port }}"]
           env:
+            {{- with .Values.navigation }}
+            - name: CLUSTERVIEW_NAVIGATION
+              value: {{ . | toJson | quote }}
+            {{- end }}
             {{- with .Values.basePath }}
             - name: CLUSTERVIEW_BASE_PATH
               value: {{ . | quote }}

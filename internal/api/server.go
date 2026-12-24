@@ -32,7 +32,8 @@ type Server struct {
 	aiInfo    AIInfo
 	// basePath is where the dashboard is served behind a shared host, such
 	// as "/clusterview"; empty at the root.
-	basePath string
+	basePath   string
+	navigation *Navigation
 }
 
 // SetBasePath serves the dashboard under a path, such as "/clusterview", for
@@ -149,19 +150,20 @@ func (s *Server) version(w http.ResponseWriter, _ *http.Request) {
 
 // ClusterInfo says whether clusterview can reach the cluster, and how.
 type ClusterInfo struct {
-	Connected     bool   `json:"connected"`
-	Mode          string `json:"mode,omitempty"`
-	Context       string `json:"context,omitempty"`
-	ServerVersion string `json:"serverVersion,omitempty"`
-	Error         string `json:"error,omitempty"`
+	Navigation    *Navigation `json:"navigation,omitempty"`
+	Connected     bool        `json:"connected"`
+	Mode          string      `json:"mode,omitempty"`
+	Context       string      `json:"context,omitempty"`
+	ServerVersion string      `json:"serverVersion,omitempty"`
+	Error         string      `json:"error,omitempty"`
 }
 
 func (s *Server) cluster(w http.ResponseWriter, _ *http.Request) {
 	if s.kube == nil {
-		writeJSON(w, http.StatusOK, ClusterInfo{Error: "no cluster configured"})
+		writeJSON(w, http.StatusOK, ClusterInfo{Error: "no cluster configured", Navigation: s.navigation})
 		return
 	}
-	info := ClusterInfo{Mode: string(s.kube.Mode), Context: s.kube.Context}
+	info := ClusterInfo{Mode: string(s.kube.Mode), Context: s.kube.Context, Navigation: s.navigation}
 	v, err := s.kube.Clientset.Discovery().ServerVersion()
 	if err != nil {
 		s.log.Warn("cluster unreachable", "err", err)

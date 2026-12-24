@@ -33,6 +33,18 @@ func app(ns, name string, env ...corev1.EnvVar) (*appsv1.Deployment, *appsv1.Rep
 	return d, rs, p
 }
 
+func TestRabbitMQVhostIsolation(t *testing.T) {
+	for _, value := range []string{"$(SECRET)", "amqp://user:pass@host", ""} {
+		spec := corev1.PodSpec{Containers: []corev1.Container{
+			{Env: []corev1.EnvVar{{Name: "RABBITMQ_VHOST", Value: "other"}}},
+			{Env: []corev1.EnvVar{{Name: "RABBITMQ_HOST", Value: "broker"}, {Name: "RABBITMQ_VHOST", Value: value}}},
+		}}
+		if got := envOf(spec); len(got) != 1 || got[0].vhost != "" {
+			t.Fatalf("unexpected cross-container or nonliteral vhost: %+v", got)
+		}
+	}
+}
+
 func TestLinks(t *testing.T) {
 	objs := Objects{}
 	addApp := func(ns, name string, env ...corev1.EnvVar) {
@@ -44,6 +56,7 @@ func TestLinks(t *testing.T) {
 	addApp("shop", "api",
 		corev1.EnvVar{Name: "DATABASE_URL", Value: "postgres://app@orders-db-rw.data.svc:5432/orders"},
 		corev1.EnvVar{Name: "RABBITMQ_HOST", Value: "events.data"},
+		corev1.EnvVar{Name: "RABBITMQ_VHOST", Value: "pr_12"},
 		corev1.EnvVar{Name: "CACHE_HOST", Value: "redis"},
 		corev1.EnvVar{Name: "FEATURE_BACKEND", Value: "search-v2"},         // not a Service
 		corev1.EnvVar{Name: "DEFAULT_THEME", Value: "worker"},              // a Service, but not an address
@@ -98,6 +111,9 @@ func TestLinks(t *testing.T) {
 
 	got := map[string]string{}
 	for _, l := range s.Links {
+		if (l.Via == "events.data" && l.RabbitMQVhost != "pr_12") || (l.Via != "events.data" && l.RabbitMQVhost != "") {
+			t.Fatalf("incorrect vhost on link: %+v", l)
+		}
 		if l.From != "Deployment/shop/api" {
 			t.Errorf("unexpected link %+v", l)
 		}
@@ -146,7 +162,7 @@ func TestBareAddress(t *testing.T) {
 		{"ANYTHING", "myredis:6379", false},
 	}
 	for _, c := range cases {
-		if got := bareAddress(envVar{c.name, c.value}, "redis"); got != c.want {
+		if got := bareAddress(envVar{name: c.name, value: c.value}, "redis"); got != c.want {
 			t.Errorf("%s=%s: got %v", c.name, c.value, got)
 		}
 	}

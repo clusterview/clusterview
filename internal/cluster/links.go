@@ -18,7 +18,8 @@ type Link struct {
 	// Via is the Kubernetes Service the caller names, "<name>.<namespace>".
 	Via string `json:"via"`
 	// Evidence is where the address was found, such as "env RABBITMQ_URL".
-	Evidence string `json:"evidence"`
+	Evidence      string `json:"evidence"`
+	RabbitMQVhost string `json:"rabbitmqVhost,omitempty"`
 }
 
 // Address is a Kubernetes Service that reaches a service's pods.
@@ -40,7 +41,9 @@ type Entrypoint struct {
 	Class   string `json:"class,omitempty"`
 }
 
-type envVar struct{ name, value string }
+type envVar struct{ name, value, vhost string }
+
+var simpleVhost = regexp.MustCompile(`^[/a-zA-Z0-9_.-]{1,64}$`)
 
 // envOf collects the literal values a pod template passes its containers:
 // env values and command-line arguments. Values from Secrets and ConfigMaps
@@ -48,13 +51,25 @@ type envVar struct{ name, value string }
 func envOf(spec corev1.PodSpec) []envVar {
 	var out []envVar
 	for _, c := range append(slices.Clone(spec.InitContainers), spec.Containers...) {
+		// Only associate an explicit, literal vhost with its own container's
+		// broker. Never parse connection strings or resolve secret references.
+		var vhost string
 		for _, e := range c.Env {
-			if e.Value != "" {
-				out = append(out, envVar{e.Name, e.Value})
+			if e.Name == "RABBITMQ_VHOST" && e.ValueFrom == nil && simpleVhost.MatchString(e.Value) {
+				vhost = e.Value
+			}
+		}
+		for _, e := range c.Env {
+			if e.Value != "" && e.Name != "RABBITMQ_VHOST" {
+				item := envVar{name: e.Name, value: e.Value}
+				if e.Name == "RABBITMQ_HOST" {
+					item.vhost = vhost
+				}
+				out = append(out, item)
 			}
 		}
 		if args := strings.Join(append(slices.Clone(c.Command), c.Args...), " "); args != "" {
-			out = append(out, envVar{"args", args})
+			out = append(out, envVar{name: "args", value: args})
 		}
 	}
 	return out
@@ -182,7 +197,8 @@ func linkServices(objs Objects, services []Service, workloads []Workload, rawPod
 					seen[[2]int{from, to}] = true
 					ns, name, _ := strings.Cut(key, "/")
 					links = append(links, Link{
-						From: services[from].ID, To: services[to].ID, Via: name + "." + ns, Evidence: evidence(e),
+						RabbitMQVhost: e.vhost,
+						From:          services[from].ID, To: services[to].ID, Via: name + "." + ns, Evidence: evidence(e),
 					})
 				}
 			}
