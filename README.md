@@ -65,6 +65,56 @@ only (port 8080, or a free one), and stops when you press Ctrl+C. The
 `clusterview` binary is the same program; it opens the browser only with
 `--open`.
 
+### Environments and namespaces
+
+Open **Clusters and environments** to select one namespace or use **+** to
+compare several. You can also click **Show only** on a map group. **Show all**
+returns to all configured environments or, by default, all watched namespaces.
+Choose **All namespaces** to see the full cluster view. Map, List, search, health counts and service
+connections follow the selection. Nodes and the cluster assistant retain their
+cluster scope. Dashboard filters do not change watch permissions, alerts or
+action permissions.
+
+**Outside dependencies** includes just the services called directly by the
+selection. Two environments can point to the same broker without pulling in
+each other's services. Turn it off for a strict namespace view. **Route labels**
+and the Connections tab can show a literal RabbitMQ virtual host when the
+same container sets both `RABBITMQ_HOST` and `RABBITMQ_VHOST`. These links
+describe configuration and do not measure live traffic.
+
+No setup is required. For named environments and a default view, set these
+optional Helm values on each dashboard (or set `CLUSTERVIEW_NAVIGATION` to the
+equivalent JSON object on a laptop).
+
+```yaml
+navigation:
+  account: Engineering
+  cluster: Staging
+  defaultNamespace: staging
+  environments:
+    staging: Staging
+    "pr-*": PR previews
+  clusters:
+    - account: Engineering
+      name: Operations
+      url: https://ops.example.com/clusterview/
+    - account: Partner
+      name: Staging
+      url: https://partner.example.org/clusterview/
+```
+
+An environment key is a namespace or a prefix with a trailing `*`.
+**All environments** combines the configured groups. Preview namespaces
+such as `pr-42` also appear individually. For a shared operations cluster,
+set `environments: {operations: Ops, release: Release}` and
+`defaultNamespace: operations`.
+
+Cluster links open separate HTTPS dashboards with their own sign-in.
+Only add destinations intended for all viewers. The browser remembers the
+last selection per dashboard and context. Share the current URL to open the
+same filter, for example `?namespace=staging,pr-42&dependencies=0`. A service
+deep link takes precedence over a saved filter.
+
 ### Only some namespaces
 
 ```bash

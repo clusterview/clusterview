@@ -35,7 +35,8 @@ export function buildGraph(snap: Snapshot, showSystem: boolean, selectedId?: str
 
   const edges: MapGraph["edges"] = snap.links
     .filter((l) => visible.has(l.from) && visible.has(l.to))
-    .map((l) => ({ id: `${l.from}->${l.to}`, from: l.from, to: l.to }));
+    .map((l) => ({ id: `${l.from}->${l.to}`, from: l.from, to: l.to,
+      label: l.rabbitmqVhost ? `vhost ${l.rabbitmqVhost}` : undefined }));
 
   // Outside traffic goes through the ingress controller when there's one to
   // pin it on: Internet → NGINX Ingress → storefront.
@@ -82,6 +83,21 @@ export function connectedGraph(graph: MapGraph, selectedId: string): MapGraph {
     entry: graph.entry.filter((entry) => entry.id === selectedId),
     hiddenCount: graph.hiddenCount + graph.services.length - services.length,
   };
+}
+
+/** A dependency is shared only when the same service has callers in more
+ * than one visible namespace. Two different services may share a namespace. */
+export function sharedDependencies(graph: MapGraph) {
+  const byID = new Map(graph.services.map(service => [service.id, service.namespace]));
+  const firstCaller = new Map<string, string>();
+  const shared = new Set<string>();
+  for (const edge of graph.edges) {
+    const ns = byID.get(edge.from);
+    if (!ns) continue;
+    if (firstCaller.has(edge.to) && firstCaller.get(edge.to) !== ns) shared.add(edge.to);
+    firstCaller.set(edge.to, ns);
+  }
+  return shared;
 }
 
 /** A key that changes only when the shape of the map does, so status updates

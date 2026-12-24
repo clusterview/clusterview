@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import type { Snapshot, Workload } from "../api";
-import { buildGraph, connectedGraph, INTERNET, shapeKey } from "./graph";
+import type { Navigation, Snapshot, Workload } from "../api";
+import { namespaceName } from "../environments";
+import { buildGraph, connectedGraph, INTERNET, shapeKey, sharedDependencies } from "./graph";
 import { groupId, layout, type Placed, type Route } from "./layout";
 import { edgeTypes, nodeTypes, type RouteData, type ServiceData } from "./MapElements";
 import { MapToolbar } from "./MapToolbar";
@@ -10,6 +11,10 @@ import { MapViewport } from "./MapViewport";
 import "./map.css";
 
 interface Props {
+  config?: Navigation;
+  outside?: Set<string>;
+  scope: string;
+  onNamespace: (ns: string) => void;
   snapshot: Snapshot;
   showSystem: boolean;
   detailsOpen?: boolean;
@@ -25,7 +30,7 @@ export function ServiceMap(props: Props) {
   );
 }
 
-function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = true }: Props) {
+function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = true, config, outside, scope, onNamespace }: Props) {
   const [focusConnections, setFocusConnections] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const selected = snapshot.services.find((service) => service.id === selectedId);
@@ -78,6 +83,7 @@ function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = t
   const nodes = useMemo<Node[]>(() => {
     if (!placed) return [];
     const out: Node[] = [];
+    const shared = sharedDependencies(graph);
     const internet = placed.get(INTERNET);
     if (internet) {
       out.push({
@@ -106,6 +112,9 @@ function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = t
         style: { width: g.w, height: g.h },
         data: {
           namespace: ns,
+          label: namespaceName(ns, config),
+          outside: outside?.has(ns),
+          onNamespace: scope === ns ? undefined : onNamespace,
           count: members.length,
           dimmed: !!neighbours && !members.some((m) => neighbours.has(m.id)),
         },
@@ -136,6 +145,7 @@ function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = t
           dimmed: !!neighbours && !neighbours.has(s.id),
           onSelect,
           showNamespace: focused,
+          shared: shared.has(s.id),
           dependsOnBroken: s.status !== "down" ? broken?.title : undefined,
         } satisfies ServiceData,
         draggable: false,
@@ -143,7 +153,7 @@ function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = t
       });
     }
     return out;
-  }, [placed, graph, workloads, byId, selectedId, neighbours, onSelect, focused]);
+  }, [placed, graph, workloads, byId, selectedId, neighbours, onSelect, focused, config, outside, scope, onNamespace]);
 
   const edges = useMemo<Edge[]>(() => {
     const all = [
@@ -167,7 +177,7 @@ function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = t
   }, [graph, byId, focus, layoutState, showLabels]);
 
   return (
-    <div className={`cv-map${selected && detailsOpen ? " has-selection" : ""}${focused ? " is-focused" : ""}`} onKeyDown={(event) => {
+    <div className={`cv-map${selected && detailsOpen ? " has-selection" : ""}${focused ? " is-focused" : ""}${scope ? " is-scoped" : ""}`} onKeyDown={(event) => {
       if (event.key === "Escape") { setFocusConnections(false); onSelect(null); }
     }}>
       <ReactFlow
@@ -183,13 +193,14 @@ function MapCanvas({ snapshot, showSystem, selectedId, onSelect, detailsOpen = t
         onPaneClick={() => { setFocusConnections(false); onSelect(null); }}
         onNodeMouseEnter={(_, n) => n.type === "service" && setHovered(n.id)}
         onNodeMouseLeave={() => setHovered(null)}
-        minZoom={0.2}
+        minZoom={0.05}
         maxZoom={1.6}
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--cv-canvas-dot)" />
-        <MapViewport selectedId={selectedId} placed={placed} focused={focused} />
+        <MapViewport selectedId={selectedId} placed={placed} focused={focused} scoped={!!scope} />
         <MapToolbar
+          scoped={!!scope}
           selectedTitle={selected?.title}
           focused={focused}
           serviceCount={graph.services.length}

@@ -20,6 +20,17 @@ rbac:
   # Secrets, no ConfigMaps, no exec, no writes.
   create: true
 
+# Optional dashboard labels, default filter and HTTPS links to other
+# installations. These do not affect the watch scope or action permissions.
+# navigation:
+#   account: Team
+#   cluster: Staging
+#   defaultNamespace: staging
+#   environments: {staging: Staging, "pr-*": "PR previews"}
+#   clusters:
+#     - {account: Team, name: Production, url: "https://prod.example.com/clusterview/"}
+navigation: {}
+
 scope:
   # Watch only these namespaces, with a Role in each instead of cluster-wide
   # read access. Empty: the whole cluster.

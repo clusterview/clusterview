@@ -3,10 +3,6 @@
   min-height: 0;
   overflow: hidden;
 }
-.cv-workspace > .cv-main {
-  flex: 1;
-  min-width: 0;
-}
 .cv-assistant {
   flex: 0 0 420px;
   width: 420px;
@@ -365,8 +361,8 @@
   .cv-workspace {
     position: relative;
   }
-  .cv-workspace:has(.cv-assistant:not([hidden])) > .cv-main,
-  .cv-workspace:has(.cv-assistant:not([hidden])) > .cv-main * {
+  .cv-workspace:has(.cv-assistant:not([hidden])) > .cv-env-space,
+  .cv-workspace:has(.cv-assistant:not([hidden])) > .cv-env-space * {
     visibility: hidden !important;
   }
 }

@@ -1,5 +1,6 @@
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { Globe } from "lucide-react";
+import { Focus, Globe } from "lucide-react";
+import { namespaceColor } from "../environments";
 import type { Service, Workload } from "../api";
 import { ServiceCard } from "../components/ServiceCard";
 import type { Route } from "./layout";
@@ -9,11 +10,19 @@ export type ServiceData = {
   workloads: Workload[];
   selected: boolean;
   showNamespace: boolean;
+  shared: boolean;
   dimmed: boolean;
   onSelect: (id: string) => void;
   dependsOnBroken?: string;
 };
-export type GroupData = { namespace: string; count: number; app?: string; dimmed: boolean };
+export type GroupData = {
+  namespace: string;
+  label: string;
+  count: number;
+  dimmed: boolean;
+  outside?: boolean;
+  onNamespace?: (ns: string) => void;
+};
 
 function ServiceNode({ data }: NodeProps<Node<ServiceData>>) {
   return (
@@ -33,6 +42,7 @@ function ServiceNode({ data }: NodeProps<Node<ServiceData>>) {
         workloads={data.workloads}
         selected={data.selected}
         showNamespace={data.showNamespace}
+        shared={data.shared}
         dimmed={data.dimmed}
         dependsOnBroken={data.dependsOnBroken}
       />
@@ -43,12 +53,17 @@ function ServiceNode({ data }: NodeProps<Node<ServiceData>>) {
 
 function GroupNode({ data }: NodeProps<Node<GroupData>>) {
   return (
-    <div className={`cv-group${data.dimmed ? " is-dimmed" : ""}`}>
+    <div className={`cv-group${data.dimmed ? " is-dimmed" : ""}`} data-color={namespaceColor(data.namespace)}>
       <span className="cv-group-label">
-        <span className="cv-group-ns">{data.namespace}</span>
+        <span className="cv-env-dot" />
+        <span className="cv-group-ns" title={data.namespace}>{data.label}</span>
         <span className="cv-group-count">
-          {data.count} service{data.count === 1 ? "" : "s"}
+          {data.outside ? "Dependency" : `${data.count} service${data.count === 1 ? "" : "s"}`}
         </span>
+        {data.onNamespace && <button className="cv-only nodrag nopan" aria-label={`Show only ${data.namespace}`}
+          onClick={event => { event.stopPropagation(); data.onNamespace?.(data.namespace); }}>
+          <Focus size={13} /> Show only
+        </button>}
       </span>
     </div>
   );

@@ -9,6 +9,8 @@ import { isSystemNamespace } from "../map/graph";
 import "./views.css";
 
 interface Props {
+  scoped: boolean;
+  outside?: Set<string>;
   ref: Ref<HTMLDivElement>;
   snapshot: Snapshot;
   filter: string;
@@ -23,7 +25,7 @@ interface Props {
 
 /** Every service as a row: what needs attention first, then by namespace. */
 export function ListView({
-  ref, snapshot, filter, onFilter, attentionOnly, onAttentionOnly, showSystem, onShowSystem, selectedId, onSelect,
+  ref, snapshot, filter, onFilter, attentionOnly, onAttentionOnly, showSystem, onShowSystem, selectedId, onSelect, scoped, outside,
 }: Props) {
   const workloads = useMemo(() => new Map(snapshot.workloads.map((w) => [w.id, w])), [snapshot]);
 
@@ -36,11 +38,11 @@ export function ListView({
     if (attentionOnly) return { trouble, groups: [] };
 
     const system = new Set(snapshot.services.map((s) => s.namespace).filter((ns) => isSystemNamespace(ns, snapshot.services)));
-    const rest = shown.filter((s) => !needsAttention(s) && (showSystem || !system.has(s.namespace)));
+    const rest = shown.filter((s) => !needsAttention(s) && (scoped || showSystem || !system.has(s.namespace)));
     const groups = new Map<string, Service[]>();
     for (const s of rest) groups.set(s.namespace, [...(groups.get(s.namespace) ?? []), s]);
     return { trouble, groups: [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)) };
-  }, [snapshot, filter, attentionOnly, showSystem]);
+  }, [snapshot, filter, attentionOnly, showSystem, scoped]);
 
   const row = (s: Service) => (
     <ServiceRow
@@ -69,13 +71,13 @@ export function ListView({
           </label>
           {!attentionOnly && (
             <>
-              <label className="cv-check">
+              {!scoped && <label className="cv-check">
                 <input type="checkbox" checked={showSystem} onChange={(e) => onShowSystem(e.target.checked)} />
                 Show cluster services
-              </label>
+              </label>}
               <span className="cv-muted cv-view-bar-end">
-                {snapshot.summary.services} services · {snapshot.summary.readyPods}/{snapshot.summary.pods} pods ready ·{" "}
-                {snapshot.summary.namespaces} namespaces
+                {snapshot.summary.services} service{snapshot.summary.services === 1 ? "" : "s"} · {snapshot.summary.readyPods}/{snapshot.summary.pods} pods ready ·{" "}
+                {snapshot.summary.namespaces} namespace{snapshot.summary.namespaces === 1 ? "" : "s"}
               </span>
             </>
           )}
@@ -90,7 +92,7 @@ export function ListView({
         {groups.map(([ns, services]) => (
           <section key={ns} className="cv-list-group">
             <h2>
-              {ns} <span className="cv-count">{services.length}</span>
+              {ns} <span className="cv-count">{services.length}</span>{outside?.has(ns) && " · Outside dependency"}
             </h2>
             <ul className="cv-rows">{services.map(row)}</ul>
           </section>
