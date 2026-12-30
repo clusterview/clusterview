@@ -35,7 +35,7 @@ jobs:
             go-lint-${{ hashFiles('go.sum') }}-
             go-lint-
       # golangci-lint runs go vet's checks too (govet).
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
       # Fails when the code calls a dependency (or Go itself) with a known
