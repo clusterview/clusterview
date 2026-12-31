@@ -319,7 +319,10 @@ Cards and the service drawer show coloured CPU, memory and persistent-volume
 meters: green, amber, red, or grey when measurements are unavailable. Ready
 pods can still need attention because of resource pressure or stalled queues.
 CPU and memory use metrics-server; disk usage, CPU throttling and RabbitMQ flow
-use an optional Prometheus connection. See [setup and thresholds](docs/features/resource-health.md).
+use an optional Prometheus connection. Enable `monitoring.firingAlerts` to show
+active Prometheus or Alertmanager alerts in the list and service drawer. Set
+`minConsumers` on always-on queues to catch missing workers even when no messages
+are waiting. See [setup and thresholds](docs/features/resource-health.md).
 
 ### Alerts
 

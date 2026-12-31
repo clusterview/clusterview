@@ -93,7 +93,19 @@ admission-policy.yaml holding each request to what the action needs.
 {{- if and (not .Values.monitoring.prometheusURL) .Values.monitoring.rabbitmq }}
 {{- fail "monitoring.rabbitmq requires monitoring.prometheusURL" }}
 {{- end }}
+{{- if and .Values.monitoring.firingAlerts (not (or .Values.monitoring.prometheusURL .Values.monitoring.alertmanagerURL)) }}
+{{- fail "monitoring.firingAlerts requires a Prometheus or Alertmanager URL" }}
+{{- end }}
+{{- if and .Values.monitoring.alertmanagerURL (not .Values.monitoring.firingAlerts) }}
+{{- fail "monitoring.alertmanagerURL requires monitoring.firingAlerts" }}
+{{- end }}
+{{- if and .Values.monitoring.alertmanagerExistingSecret (not .Values.monitoring.alertmanagerURL) }}
+{{- fail "monitoring.alertmanagerExistingSecret requires monitoring.alertmanagerURL" }}
+{{- end }}
 {{- range .Values.monitoring.rabbitmq }}
+{{- if and .allowNoConsumers (gt (int64 .minConsumers) (int64 0)) }}
+{{- fail "RabbitMQ minConsumers cannot be positive with allowNoConsumers" }}
+{{- end }}
 {{- $warning := .warningMessages | default 1000 | int64 }}
 {{- $critical := .criticalMessages | default 10000 | int64 }}
 {{- if ge $warning $critical }}

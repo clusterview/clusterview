@@ -110,6 +110,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	cfg.monitoring.AlertmanagerToken = os.Getenv("CLUSTERVIEW_ALERTMANAGER_BEARER_TOKEN")
 	cfg.monitoringBearer = os.Getenv("CLUSTERVIEW_MONITORING_BEARER_TOKEN")
 	cfg.alerts.For, err = time.ParseDuration(*alertFor)
 	if err != nil {

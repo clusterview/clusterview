@@ -10,6 +10,7 @@ import { FindError } from "./FindError";
 import { LogsTab } from "./LogsTab";
 import { Connections } from "./Connections";
 import { ServiceActions, PodRestartButton, canActIn } from "./actions";
+import { FiringAlerts } from "../components/FiringAlerts";
 import { HealthDetails } from "./HealthDetails";
 import "./drawer.css";
 
@@ -100,6 +101,12 @@ export function ServiceDrawer({ service: s, snapshot, me, actions, ai, onClose, 
       <div className={`cv-drawer-body${tab === "logs" ? " has-logs" : ""}`}>
         {tab === "overview" && (
           <>
+            {!!s.alerts?.length && (
+              <section className="cv-section">
+                <h3>Firing alerts · {snapshot.alerts?.source}</h3>
+                <FiringAlerts rows={s.alerts.map(alert => ({ alert }))} />
+              </section>
+            )}
             {s.problems.length > 0 && (
               <section className="cv-section">
                 <h3>What's wrong</h3>

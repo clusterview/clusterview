@@ -1,5 +1,6 @@
 .cv-app {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   height: 100vh;
 }
@@ -229,7 +230,7 @@
   border-color: var(--cv-border);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .cv-top { flex-wrap: wrap; gap: 10px; }
   .cv-top-center { order: 3; flex-basis: 100%; }
   .cv-search-btn { flex: 1; }
@@ -242,8 +243,8 @@
   .cv-brand { flex-basis: 100%; }
   .cv-top-right { flex-basis: 100%; justify-content: space-between; gap: 6px; }
   .cv-seg button { padding-inline: 7px; }
-  .cv-top-center { gap: 8px; }
-  .cv-health { font-size: 12px; padding: 6px 8px; }
+  .cv-top-center { gap: 8px; min-width: 0; }
+  .cv-health { white-space: normal; font-size: 12px; padding: 6px 8px; }
   .cv-search-btn { justify-content: center; min-width: 36px; }
   .cv-search-btn span, .cv-search-btn kbd { display: none; }
   .cv-version { display: none; }

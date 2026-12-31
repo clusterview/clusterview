@@ -1,12 +1,34 @@
-import type { PodState, ResourceReading, Service, Status } from "./api";
+import type { FiringAlert, Problem, Snapshot, PodState, ResourceReading, Service, Status } from "./api";
 
 export type Tone = Status | "warning" | "critical";
+
+export function alertTone(alert: FiringAlert) {
+  return alert.severity === "critical" ? "critical" : "warning";
+}
+
+export function leadingProblem(s: Service): Problem | undefined {
+  const local = s.problems.find(p => p.severity === "critical") ?? s.problems[0];
+  if (local?.severity === "critical" || !s.alerts?.length) return local;
+  const alert = s.alerts.find(a => alertTone(a) === "critical") ?? s.alerts[0];
+  if (local && alertTone(alert) === "warning") return local;
+  return { kind: "alert", title: alert.name, severity: alertTone(alert), detail: alert.summary || alert.resource };
+}
+
+export function attentionLabel(snapshot: Snapshot, services: number) {
+  const count = snapshot.services.reduce((n, s) => n + (s.alerts?.length ?? 0), snapshot.alerts?.unmatched?.length ?? 0);
+  const alerts = snapshot.alerts?.available === false ? "Alerts unavailable" :
+    count ? `${count} firing alert${count === 1 ? "" : "s"}` : "";
+  const needs = services ? `${services} service${services === 1 ? "" : "s"}` : "";
+  if (alerts) return [needs, alerts].filter(Boolean).join(" · ");
+  if (needs) return needs + (services === 1 ? " needs attention" : " need attention");
+  return undefined;
+}
 
 /** Availability remains separate: a ready pod can still have critical health. */
 export function toneOf(s: Service): Tone {
   if (s.status === "down" || s.status === "degraded") return s.status;
-  if (s.problems.some((p) => p.severity === "critical")) return "critical";
-  if (s.problems.some((p) => p.severity === "warning")) return "warning";
+  const issue = leadingProblem(s);
+  if (issue) return issue.severity;
   if (s.status === "idle" || s.status === "unknown") return s.status;
   return s.health?.state ?? "healthy";
 }
@@ -17,10 +39,11 @@ export function needsAttention(s: Service): boolean {
 }
 
 export function healthReason(s: Service): string | undefined {
-  if (s.problems[0]) return s.problems[0].title;
+  const issue = leadingProblem(s);
+  if (issue) return issue.title;
   if (!s.health) return undefined;
   const missingQueue = s.health.queues?.find((q) => q.state === "unknown");
-  if (missingQueue) return `${missingQueue.queue}: ${missingQueue.reason}`;
+  if (missingQueue) return `${missingQueue.queue || "Queue discovery"}: ${missingQueue.reason}`;
   const missing = [s.health.cpu, s.health.memory, s.health.disk].find((r) => r?.state === "unknown");
   return missing?.reason;
 }

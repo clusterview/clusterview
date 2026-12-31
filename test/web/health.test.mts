@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PodState, ResourceReading, Service, ServiceHealth } from "../../web/src/api.ts";
-import { healthReason, meterWidth, needsAttention, summarizePodResource, toneOf } from "../../web/src/health.ts";
+import { healthReason, leadingProblem, meterWidth, needsAttention, summarizePodResource, toneOf } from "../../web/src/health.ts";
 import { buildGraph } from "../../web/src/map/graph.ts";
 
 const resource: ResourceReading = { state: "healthy", usage: 20, limit: 100, percent: 20, source: "metrics-server", unit: "bytes", reason: "Within thresholds" };
@@ -73,4 +73,16 @@ test("a pod total requires complete usage and a percentage requires every limit"
   assert.deepEqual(summarizePodResource({ ...pod, resources: undefined }, "cpu"), {
     usage: undefined, percent: undefined, alert: undefined,
   });
+});
+
+test("a firing alert flags a ready service without creating a local incident", () => {
+  const s = service();
+  s.alerts = [{ name: "Slow", severity: "warning" }, { name: "Offline", severity: "critical" }];
+  assert.equal(leadingProblem(s)?.title, "Offline");
+  assert.equal(needsAttention(s), true);
+  assert.equal(toneOf(s), "critical");
+  assert.equal(s.status, "healthy");
+  assert.deepEqual(s.problems, []);
+  s.alerts = [];
+  assert.equal(needsAttention(s), false);
 });

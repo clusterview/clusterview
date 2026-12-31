@@ -67,7 +67,11 @@ export function filterSnapshot(source: Snapshot, scope: string, dependencies: bo
       summary.restarts += pod.restarts;
     }
   }
-  return { snapshot: { ...source, services, workloads, links, summary }, outside };
+  const alerts = source.alerts && {
+    ...source.alerts,
+    unmatched: source.alerts.unmatched?.filter(({ namespace }) => namespace && patterns.some(p => matchesNamespace(namespace, p))),
+  };
+  return { snapshot: { ...source, services, workloads, links, summary, alerts }, outside };
 }
 
 // Storage is per installation and context. A deep link to a service takes

@@ -74,7 +74,18 @@ for (const service of snapshot.services) {
     }
   }
 }
-snapshot.summary.needAttention = snapshot.services.filter((s) => s.problems.length).length;
+snapshot.alerts = { source: "Prometheus", available: true };
+const broker = snapshot.services.find(s => s.health?.queues?.length);
+if (broker?.health?.queues) {
+  const orders = broker.health.queues[0];
+  broker.health.queues.push({ ...orders, queue: "returns", minConsumers: 1, ready: 0, publishRate: 0, reason: "0 consumers, minimum 1" });
+  broker.alerts = [{
+    name: "QueueWithoutConsumers", namespace: broker.namespace, resource: "queue/returns", severity: "critical",
+    since: new Date(now - 18 * 60_000).toISOString(), summary: "No workers are listening on the returns queue.",
+    description: "The queue is empty. New messages will wait until a worker reconnects.",
+  }];
+}
+snapshot.summary.needAttention = snapshot.services.filter((s) => s.problems.length || s.alerts?.length).length;
 snapshot.summary.readyPods = snapshot.workloads.flatMap((w) => w.pods).filter((p) => p.ready).length;
 snapshot.summary.restarts = snapshot.workloads.flatMap((w) => w.pods).reduce((total, p) => total + p.restarts, 0);
 export default snapshot;

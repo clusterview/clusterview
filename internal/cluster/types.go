@@ -43,6 +43,7 @@ const (
 
 // Snapshot is every service and workload in the cluster at one moment.
 type Snapshot struct {
+	Alerts    *AlertFeed `json:"alerts,omitempty"`
 	Version   uint64     `json:"version"`
 	FetchedAt time.Time  `json:"fetchedAt"`
 	Summary   Summary    `json:"summary"`
@@ -84,6 +85,7 @@ type Service struct {
 	Ready             int            `json:"ready"`
 	Desired           int            `json:"desired"`
 	Workloads         []string       `json:"workloads"`
+	Alerts            []FiringAlert  `json:"alerts,omitempty"`
 	Health            *ServiceHealth `json:"health,omitempty"`
 	// Problems is every member's problems, critical first.
 	Problems []Problem `json:"problems"`

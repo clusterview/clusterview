@@ -160,6 +160,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "firingAlerts": { "type": "boolean" },
+        "alertmanagerURL": { "type": "string" },
+        "alertmanagerExistingSecret": { "type": "string" },
         "prometheusURL": {
           "type": "string"
         },
@@ -201,10 +204,16 @@
             "required": [
               "serviceId",
               "job",
-              "vhost",
-              "queue"
+              "vhost"
+            ],
+            "oneOf": [
+              { "required": ["queue"], "properties": { "discover": { "const": false } } },
+              { "required": ["discover"], "properties": { "discover": { "const": true } }, "not": { "required": ["queue"] } }
             ],
             "properties": {
+              "metricFamily": { "type": "string", "enum": ["detailed", "per-object"] },
+              "discover": { "type": "boolean" },
+              "minConsumers": { "type": "integer", "minimum": 0 },
               "serviceId": {
                 "type": "string",
                 "minLength": 1

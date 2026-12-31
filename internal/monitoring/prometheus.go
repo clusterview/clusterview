@@ -21,13 +21,15 @@ import (
 	"github.com/clusterview/clusterview/internal/cluster"
 )
 
-// Config contains non-secret monitoring settings. The bearer token is supplied
-// separately through the environment, never a chart value or API response.
+// Config accepts non-secret JSON settings. Tokens come separately from the environment.
 type Config struct {
-	PrometheusURL string                `json:"prometheusURL"`
-	MatchLabels   map[string]string     `json:"matchLabels"`
-	Resources     cluster.HealthPolicy  `json:"resources"`
-	RabbitMQ      []cluster.QueueTarget `json:"rabbitmq"`
+	FiringAlerts      bool                  `json:"firingAlerts"`
+	AlertmanagerURL   string                `json:"alertmanagerURL"`
+	AlertmanagerToken string                `json:"-"`
+	PrometheusURL     string                `json:"prometheusURL"`
+	MatchLabels       map[string]string     `json:"matchLabels"`
+	Resources         cluster.HealthPolicy  `json:"resources"`
+	RabbitMQ          []cluster.QueueTarget `json:"rabbitmq"`
 }
 
 // Parse rejects misspelled settings rather than quietly ignoring them.
@@ -79,21 +81,37 @@ func New(cfg Config, token string, namespaces []string) (*Client, error) {
 	if err := ValidatePolicy(cfg.Resources); err != nil {
 		return nil, err
 	}
+	if cfg.AlertmanagerURL != "" {
+		u, err := url.Parse(cfg.AlertmanagerURL)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return nil, errors.New("monitoring.alertmanagerURL must be an HTTP(S) base URL without user information, query or fragment")
+		}
+		cfg.AlertmanagerURL = strings.TrimRight(cfg.AlertmanagerURL, "/")
+		if !cfg.FiringAlerts {
+			return nil, errors.New("monitoring.alertmanagerURL requires monitoring.firingAlerts")
+		}
+	}
 	if cfg.PrometheusURL == "" {
 		if len(cfg.RabbitMQ) > 0 {
 			return nil, errors.New("monitoring.rabbitmq needs monitoring.prometheusURL")
 		}
-		return nil, nil
+		if !cfg.FiringAlerts {
+			return nil, nil
+		}
+		if cfg.AlertmanagerURL == "" {
+			return nil, errors.New("monitoring.firingAlerts requires a Prometheus or Alertmanager URL")
+		}
+	} else {
+		u, err := url.Parse(cfg.PrometheusURL)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return nil, errors.New("monitoring.prometheusURL must be an HTTP(S) base URL without user information, query or fragment")
+		}
 	}
-	u, err := url.Parse(cfg.PrometheusURL)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("monitoring.prometheusURL must be an HTTP(S) base URL without user information, query or fragment")
-	}
-	if strings.ContainsAny(token, "\r\n") {
+	if strings.ContainsAny(cfg.AlertmanagerToken, "\r\n") || strings.ContainsAny(token, "\r\n") {
 		return nil, errors.New("monitoring bearer token contains an invalid header character")
 	}
 	if len(cfg.RabbitMQ) > 20 {
-		return nil, errors.New("monitoring supports at most 20 explicitly selected RabbitMQ queues")
+		return nil, errors.New("monitoring supports at most 20 RabbitMQ targets")
 	}
 	for k := range cfg.MatchLabels {
 		if !labelName.MatchString(k) || strings.HasPrefix(k, "__") || slices.Contains([]string{"namespace", "pod", "container", "job", "vhost", "queue"}, k) {
@@ -104,8 +122,8 @@ func New(cfg Config, token string, namespaces []string) (*Client, error) {
 	for i := range cfg.RabbitMQ {
 		q := &cfg.RabbitMQ[i]
 		parts := strings.Split(q.ServiceID, "/")
-		if (len(parts) != 3 && len(parts) != 4) || q.Job == "" || q.VHost == "" || q.Queue == "" {
-			return nil, errors.New("each RabbitMQ target needs a discovered serviceId, Prometheus job, vhost and queue")
+		if (len(parts) != 3 && len(parts) != 4) || q.Job == "" || q.VHost == "" || (q.Queue == "") != q.Discover {
+			return nil, errors.New("each RabbitMQ target needs a discovered serviceId, Prometheus job, vhost and either queue or discover")
 		}
 		ns := parts[len(parts)-2]
 		if ns == "" || (len(namespaces) > 0 && !slices.Contains(namespaces, ns)) {
@@ -118,6 +136,12 @@ func New(cfg Config, token string, namespaces []string) (*Client, error) {
 			if global, ok := cfg.MatchLabels[k]; ok && global != v {
 				return nil, errors.New("RabbitMQ brokerLabels conflicts with monitoring.matchLabels")
 			}
+		}
+		if q.MinConsumers < 0 || (q.MinConsumers > 0 && q.AllowNoConsumers) {
+			return nil, errors.New("RabbitMQ minConsumers must be non-negative and cannot be positive with allowNoConsumers")
+		}
+		if q.MetricFamily != "" && q.MetricFamily != "detailed" && q.MetricFamily != "per-object" {
+			return nil, errors.New("RabbitMQ metricFamily must be detailed or per-object")
 		}
 		if q.AckMode == "" {
 			q.AckMode = "manual"
@@ -185,21 +209,13 @@ type vectorValue struct {
 	sample cluster.TelemetrySample
 }
 
-func (c *Client) query(ctx context.Context, expression string) ([]vectorValue, error) {
-	endpoint, err := url.Parse(c.cfg.PrometheusURL + "/api/v1/query")
-	if err != nil {
-		return nil, errors.New("invalid monitoring endpoint")
-	}
-	q := endpoint.Query()
-	q.Set("query", expression)
-	q.Set("timeout", "5s")
-	endpoint.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+func (c *Client) get(ctx context.Context, endpoint, token string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, errors.New("could not create monitoring request")
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -212,6 +228,22 @@ func (c *Client) query(ctx context.Context, expression string) ([]vectorValue, e
 	body, err := io.ReadAll(io.LimitReader(res.Body, 4*1024*1024+1))
 	if err != nil || len(body) > 4*1024*1024 {
 		return nil, errors.New("monitoring response unavailable or too large")
+	}
+	return body, nil
+}
+
+func (c *Client) query(ctx context.Context, expression string) ([]vectorValue, error) {
+	endpoint, err := url.Parse(c.cfg.PrometheusURL + "/api/v1/query")
+	if err != nil {
+		return nil, errors.New("invalid monitoring endpoint")
+	}
+	q := endpoint.Query()
+	q.Set("query", expression)
+	q.Set("timeout", "5s")
+	endpoint.RawQuery = q.Encode()
+	body, err := c.get(ctx, endpoint.String(), c.token)
+	if err != nil {
+		return nil, err
 	}
 	var response struct {
 		Status   string   `json:"status"`
@@ -245,13 +277,31 @@ func (c *Client) query(ctx context.Context, expression string) ([]vectorValue, e
 	return out, nil
 }
 
+type task struct {
+	expr  string
+	apply func([]vectorValue)
+}
+
 // Read returns partial evidence when one query fails, without fabricating zeros.
 func (c *Client) Read(ctx context.Context) cluster.TelemetryData {
-	data := cluster.TelemetryData{Volumes: map[string]cluster.VolumeSample{}, Throttling: map[string]cluster.TelemetrySample{}}
-	type task struct {
-		expr  string
-		apply func([]vectorValue)
+	var data cluster.TelemetryData
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+	if c.cfg.FiringAlerts {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			data.Alerts = c.readAlerts(ctx)
+		}()
 	}
+	if c.cfg.PrometheusURL == "" {
+		wg.Wait()
+		return data
+	}
+	data.Volumes = map[string]cluster.VolumeSample{}
+	data.Throttling = map[string]cluster.TelemetrySample{}
 	var tasks []task
 	used, capacity := map[string]cluster.TelemetrySample{}, map[string]cluster.TelemetrySample{}
 	for _, item := range []struct {
@@ -279,58 +329,19 @@ func (c *Client) Read(ctx context.Context) cluster.TelemetryData {
 			}
 		}
 	}})
-	data.Queues = make([]cluster.QueueHealth, len(c.cfg.RabbitMQ))
-	for i, target := range c.cfg.RabbitMQ {
-		result := &data.Queues[i]
-		result.QueueTarget = target
-		parts := strings.Split(target.ServiceID, "/")
-		labels := map[string]string{"namespace": parts[len(parts)-2], "job": target.Job, "vhost": target.VHost, "queue": target.Queue}
-		for k, v := range target.BrokerLabels {
-			labels[k] = v
+	explicit := map[string]bool{}
+	for _, target := range c.cfg.RabbitMQ {
+		if !target.Discover {
+			explicit[target.ServiceID+cluster.QueueCheckKey(target)] = true
 		}
-		add := func(metric string, rate bool, dst **float64) {
-			sel := c.selector(metric, labels, false)
-			expression := fresh(sel)
-			if rate {
-				expression = freshRate(sel)
-			}
-			tasks = append(tasks, task{"sum " + expression, func(rows []vectorValue) {
-				if len(rows) != 1 {
-					return
-				}
-				v := rows[0].sample.Value
-				*dst = &v
-				at := rows[0].sample.Time
-				if result.ObservedAt == nil || at.Before(*result.ObservedAt) {
-					result.ObservedAt = &at
-				}
-			}})
-		}
-		add("rabbitmq_detailed_queue_messages_ready", false, &result.Ready)
-		add("rabbitmq_detailed_queue_messages_unacked", false, &result.Unacked)
-		add("rabbitmq_detailed_queue_consumers", false, &result.Consumers)
-		add("rabbitmq_detailed_queue_exchange_messages_published_total", true, &result.PublishRate)
-		if target.AckMode == "auto" {
-			// Auto-ack delivery and basic.get are independent counters. Both are
-			// required so an absent family cannot masquerade as a zero rate.
-			a, b := new(*float64), new(*float64)
-			add("rabbitmq_detailed_queue_messages_delivered_total", true, a)
-			add("rabbitmq_detailed_queue_get_total", true, b)
-			tasks = append(tasks, task{apply: func([]vectorValue) {
-				if *a != nil && *b != nil {
-					v := **a + **b
-					result.ProcessRate = &v
-				}
-			}})
-		} else {
-			add("rabbitmq_detailed_queue_messages_acked_total", true, &result.ProcessRate)
-		}
+	}
+	for _, target := range c.cfg.RabbitMQ {
+		tasks = append(tasks, c.queueTasks(target, explicit, &data)...)
 	}
 	// Apply callbacks only after requests finish: maps and per-queue fields have
 	// one writer, while at most four requests are in flight.
 	results := make([][]vectorValue, len(tasks))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 4)
+
 	for i, t := range tasks {
 		if t.expr == "" {
 			continue
