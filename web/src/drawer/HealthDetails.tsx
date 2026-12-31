@@ -22,11 +22,11 @@ export function HealthDetails({ service, pods }: { service: Service; pods: PodSt
     </details>}
     {h && service.category === "queue" && !queues.length && <p className="cv-note">Queue flow is not monitored. Configure a RabbitMQ queue in monitoring to inspect message processing.</p>}
     {queues.length > 0 && <><h3 className="cv-resource-queue-heading">RabbitMQ queues</h3>{queues.map((q) => <div className={`cv-queue-health is-${q.state}`} key={JSON.stringify([q.job, q.vhost, q.queue, q.brokerLabels ?? {}])}>
-      <p className="cv-queue-title">{q.queue}</p><p className="cv-note">{q.vhost} · {q.state}</p><p>{q.reason}</p>
+      <p className="cv-queue-title">{q.queue || "Queue discovery"}</p><p className="cv-note">{q.vhost} · {q.state}</p><p>{q.reason}</p>
       <dl className="cv-queue-stats">
         <div><dt>Waiting</dt><dd>{number(q.ready)}</dd></div><div><dt>Unacknowledged</dt><dd>{number(q.unacked)}</dd></div>
         <div><dt>Incoming / second</dt><dd>{number(q.publishRate)}</dd></div><div><dt>{q.ackMode === "auto" ? "Auto-delivered" : "Acknowledged"} / second</dt><dd>{number(q.processRate)}</dd></div>
-        <div><dt>Consumers</dt><dd>{number(q.consumers)}</dd></div><div><dt>Last observation</dt><dd>{q.observedAt ? `${age(q.observedAt)} ago` : "No data"}</dd></div>
+        <div><dt>Consumers</dt><dd>{number(q.consumers)}{q.minConsumers ? <span className="cv-muted"> · minimum {number(q.minConsumers)}</span> : null}</dd></div><div><dt>Last observation</dt><dd>{q.observedAt ? `${age(q.observedAt)} ago` : "No data"}</dd></div>
       </dl><p className="cv-note">Growing/stalled backlog: warn at {number(q.warningMessages)}, critical at {number(q.criticalMessages)}. Prometheus job: {q.job}.</p>
     </div>)}</>}
   </section>;

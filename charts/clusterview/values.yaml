@@ -59,6 +59,11 @@ actions:
 # usage, CPU throttling, and explicitly selected RabbitMQ queue flow.
 monitoring:
   prometheusURL: ""
+  # Show firing Prometheus alerts, or use Alertmanager as the alert source.
+  firingAlerts: false
+  alertmanagerURL: ""
+  # Optional separate Secret with a bearerToken key for Alertmanager.
+  alertmanagerExistingSecret: ""
   # Extra equality labels for a shared/federated Prometheus, e.g. cluster: prod.
   matchLabels: {}
   # Optional Secret in this namespace, with a bearerToken key.
@@ -66,14 +71,15 @@ monitoring:
   resources:
     warningPercent: 85
     criticalPercent: 95
-  # Exact discovered service ID, scrape job, vhost and queue. At most 20.
-  # RabbitMQ's /metrics/detailed must be scraped; see docs/features/resource-health.md.
+  # At most 20 targets. Use discover: true instead of queue for a whole vhost.
+  # Use metricFamily: per-object for rabbitmq_queue_* instead of rabbitmq_detailed_queue_*.
   rabbitmq: []
   # - serviceId: rabbitmq.com/RabbitmqCluster/messaging/events
   #   job: rabbitmq-production
   #   brokerLabels: {service: events} # Actual scrape labels for this broker cluster.
   #   vhost: /
   #   queue: orders
+  #   minConsumers: 1  # Check even with no messages. Defaults to 0.
   #   warningMessages: 1000
   #   criticalMessages: 10000
   #   ackMode: manual

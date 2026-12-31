@@ -168,6 +168,17 @@
   color: var(--cv-text-2);
 }
 
+/* Keep the alert reason visible below the name in narrow lists. */
+.cv-view-inner { container-type: inline-size; }
+@container (max-width: 800px) {
+  .cv-row { grid-template-columns: 10px 30px minmax(0, 1fr) auto; gap: 8px; }
+  .cv-row-kind { display: none; }
+  .cv-row-line { grid-column: 2 / -1; }
+  .cv-row-replicas .cv-pips { display: none; }
+  .cv-row-resources { max-width: 100%; }
+  .cv-row .cv-resource-bars { display: none; }
+}
+
 /* Nodes */
 .cv-waiting {
   margin-bottom: 18px;

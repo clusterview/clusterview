@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { attentionLabel } from "../../web/src/health.ts";
 import { buildGraph, connectedGraph, shapeKey, sharedDependencies } from "../../web/src/map/graph.ts";
 import type { Service, Snapshot } from "../../web/src/api.ts";
 import { environmentChoices, filterSnapshot, initialScope, namespaceName, toggleNamespace } from "../../web/src/environments.ts";
@@ -93,4 +94,22 @@ test("service links override the saved scope, and an explicit reset overrides th
   assert.equal(initialScope(new URLSearchParams("namespace="), "pr-12", config), "");
   assert.equal(initialScope(new URLSearchParams("namespace=release"), "pr-12", config), "release");
   assert.equal(initialScope(new URLSearchParams("select=service"), "pr-12", config), "");
+});
+
+test("alerts follow the namespace filter and failed reads stay visible", () => {
+  const s = service("api");
+  s.alerts = [{ name: "Offline", severity: "critical" }];
+  const source = snapshot([s, service("db", "data")], []);
+  source.alerts = { source: "Prometheus", available: true, unmatched: [
+    { name: "Other", namespace: "data" }, { name: "Global" }, { name: "Extra", namespace: "shop" },
+  ] };
+  const scoped = filterSnapshot(source, "shop", false).snapshot;
+  assert.equal(scoped.summary.needAttention, 1);
+  assert.equal(attentionLabel(scoped, 1), "1 service · 2 firing alerts");
+  assert.deepEqual(scoped.alerts?.unmatched?.map(a => a.name), ["Extra"]);
+  assert.equal(attentionLabel(source, 1), "1 service · 4 firing alerts");
+  const other = filterSnapshot(source, "data", false).snapshot;
+  assert.equal(attentionLabel(other, 0), "1 firing alert");
+  source.alerts = { source: "Prometheus", available: false };
+  assert.equal(attentionLabel(source, 0), "Alerts unavailable");
 });

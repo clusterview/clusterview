@@ -109,7 +109,20 @@ func QueueCheckKey(q QueueTarget) string {
 func EvaluateQueue(q QueueHealth, now time.Time) QueueHealth {
 	q.State = HealthUnknown
 	q.Reason = "Queue metrics missing or stale"
+	if q.Discover && q.Queue == "" {
+		q.Reason = "No fresh queues found for this target"
+		if q.DiscoveryLimited {
+			q.Reason = "More than 100 queues found. Narrow the broker selection or select individual queues."
+		}
+		return q
+	}
 	if q.ObservedAt == nil || !freshHealth(*q.ObservedAt, now) {
+		return q
+	}
+	// A fresh consumer gauge alone can prove a shortfall, even on an idle queue.
+	if q.MinConsumers > 0 && q.Consumers != nil && *q.Consumers < float64(q.MinConsumers) {
+		q.State = HealthCritical
+		q.Reason = fmt.Sprintf("%g consumers, minimum %d", *q.Consumers, q.MinConsumers)
 		return q
 	}
 	if q.Ready == nil || q.Unacked == nil {
@@ -233,6 +246,7 @@ func enrichHealth(s *Snapshot, objs Objects, metrics []metricsv1beta1.PodMetrics
 			}
 		}
 	}
+	attachAlerts(s, extra.Alerts, extra.Queues, work, now)
 	s.Summary.NeedAttention = 0
 	for i := range s.Services {
 		svc := &s.Services[i]
@@ -282,7 +296,7 @@ func enrichHealth(s *Snapshot, objs Objects, metrics []metricsv1beta1.PodMetrics
 				}
 			}
 		}
-		if active {
+		if active || slices.ContainsFunc(extra.Queues, func(q QueueHealth) bool { return q.ServiceID == svc.ID }) {
 			h := &ServiceHealth{
 				CPU:    worstReading(cpus, unknownReading("millicores", "metrics-server", "No current container metrics")),
 				Memory: worstReading(mems, unknownReading("bytes", "metrics-server", "No current container metrics")),
@@ -367,10 +381,11 @@ func enrichHealth(s *Snapshot, objs Objects, metrics []metricsv1beta1.PodMetrics
 					svc.Problems = append(svc.Problems, Problem{Kind: QueueCheckKey(q.QueueTarget), Severity: sev, Title: q.Queue + ": " + q.Reason, Detail: "Virtual host " + q.VHost + "; Prometheus job " + q.Job})
 				}
 			}
+			slices.SortStableFunc(h.Queues, func(a, b QueueHealth) int { return healthRank(b.State) - healthRank(a.State) })
 			svc.Health = h
 			svc.Problems = mergeProblems(svc.Problems)
 		}
-		if svc.Status == StatusDown || svc.Status == StatusDegraded || len(svc.Problems) > 0 {
+		if svc.Status == StatusDown || svc.Status == StatusDegraded || len(svc.Problems) > 0 || len(svc.Alerts) > 0 {
 			s.Summary.NeedAttention++
 		}
 	}

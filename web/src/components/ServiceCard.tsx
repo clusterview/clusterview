@@ -2,7 +2,7 @@ import type { PodState, Service, Workload } from "../api";
 import { describeSchedule } from "../format-cron";
 import { CategoryIcon } from "./CategoryIcon";
 
-import { healthReason, toneOf } from "../health";
+import { healthReason, leadingProblem, toneOf } from "../health";
 import { ResourceBars } from "./ResourceHealth";
 export { toneOf } from "../health";
 export type { Tone } from "../health";
@@ -40,7 +40,7 @@ interface Props {
 export function ServiceCard({ service: s, workloads, selected, showNamespace, shared, dimmed, dependsOnBroken }: Props) {
   const tone = toneOf(s);
   const pods = workloads.filter((w) => w.kind !== "Job" && w.kind !== "CronJob").flatMap((w) => w.pods);
-  const problem = s.problems[0];
+  const problem = leadingProblem(s);
   const showName = s.title !== s.name;
   const schedule = workloads.find((w) => w.schedule);
 
@@ -80,7 +80,8 @@ export function ServiceCard({ service: s, workloads, selected, showNamespace, sh
       {s.health && <ResourceBars health={s.health} />}
       {!!s.health?.queues?.length && <div className="cv-card-queue" title={s.health.queues.map((q) => `${q.queue}: ${q.reason}`).join("; ")}>
         {s.health.queues[0].ready === undefined ? "Queue: no data" : `${s.health.queues[0].ready.toLocaleString()} waiting`}
-        {s.health.queues[0].processRate !== undefined && <> · {s.health.queues[0].processRate.toFixed(1)}/s processed</>}
+        {s.health.queues[0].consumers !== undefined && <> · {s.health.queues[0].consumers} consumers</>}
+        {s.health.queues[0].processRate !== undefined && <> · {s.health.queues[0].processRate.toFixed(1)}/s</>}
         {s.health.queues.length > 1 && <> · +{s.health.queues.length - 1} queues</>}
       </div>}
       {s.category === "queue" && !s.health?.queues?.length && <div className="cv-card-queue">Queue flow: not monitored</div>}

@@ -1,9 +1,10 @@
 import { useMemo, type Ref } from "react";
 import type { Service, Snapshot, Workload } from "../api";
+import { FiringAlerts, type AlertRow } from "../components/FiringAlerts";
 import { CategoryIcon, categoryLabel } from "../components/CategoryIcon";
 import { PodPips, toneOf } from "../components/ServiceCard";
 import { ResourceBars } from "../components/ResourceHealth";
-import { healthReason, needsAttention } from "../health";
+import { healthReason, leadingProblem, needsAttention } from "../health";
 import { describeSchedule } from "../format-cron";
 import { isSystemNamespace } from "../map/graph";
 import "./views.css";
@@ -29,6 +30,18 @@ export function ListView({
 }: Props) {
   const workloads = useMemo(() => new Map(snapshot.workloads.map((w) => [w.id, w])), [snapshot]);
 
+  const alerts = useMemo(() => {
+    const rows: AlertRow[] = (snapshot.alerts?.unmatched ?? []).map(alert => ({ alert }));
+    for (const service of snapshot.services) {
+      for (const alert of service.alerts ?? []) rows.push({ alert, service });
+    }
+    const query = filter.trim().toLowerCase();
+    return rows.filter(({ alert, service }) => !query ||
+      [service?.title, service?.name, alert.namespace, alert.resource, alert.name, alert.summary, alert.description, alert.severity]
+        .some(value => value?.toLowerCase().includes(query)))
+      .sort((a, b) => Number(b.alert.severity === "critical") - Number(a.alert.severity === "critical"));
+  }, [snapshot, filter]);
+  const unavailable = snapshot.alerts?.available === false;
   const { trouble, groups } = useMemo(() => {
     const q = filter.trim().toLowerCase();
     const match = (s: Service) =>
@@ -60,7 +73,7 @@ export function ListView({
         <div className="cv-view-bar">
           <input
             className="cv-input"
-            placeholder="Filter services"
+            placeholder={snapshot.alerts ? "Filter services and alerts" : "Filter services"}
             value={filter}
             onChange={(e) => onFilter(e.target.value)}
             aria-label="Filter services"
@@ -83,6 +96,13 @@ export function ListView({
           )}
         </div>
 
+        {unavailable && <p role="status">Couldn’t load alerts from {snapshot.alerts?.source}. Check the monitoring connection and permissions.</p>}
+        {alerts.length > 0 && (
+          <section className="cv-list-group">
+            <h2>Firing alerts · {snapshot.alerts?.source} <span className="cv-count">{alerts.length}</span></h2>
+            <FiringAlerts rows={alerts} onSelect={onSelect} />
+          </section>
+        )}
         {trouble.length > 0 && (
           <section className="cv-list-group is-trouble">
             <h2>Needs attention <span className="cv-count">{trouble.length}</span></h2>
@@ -97,9 +117,9 @@ export function ListView({
             <ul className="cv-rows">{services.map(row)}</ul>
           </section>
         ))}
-        {!trouble.length && !groups.length && (
+        {!alerts.length && !unavailable && !trouble.length && !groups.length && (
           <p className="cv-empty-note">
-            {attentionOnly && !filter.trim() ? "No services need attention." : `No services match “${filter}”.`}
+            {attentionOnly && !filter.trim() ? "No services need attention." : `No results for “${filter}”.`}
           </p>
         )}
       </div>
@@ -119,7 +139,7 @@ function ServiceRow({
   onSelect: () => void;
 }) {
   const tone = toneOf(s);
-  const problem = s.problems[0];
+  const problem = leadingProblem(s);
   const schedule = workloads.find((w) => w.schedule)?.schedule;
   const pods = workloads.filter((w) => w.kind !== "Job" && w.kind !== "CronJob").flatMap((w) => w.pods);
   return (

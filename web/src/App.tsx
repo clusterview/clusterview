@@ -19,7 +19,7 @@ import { useEnvironments } from "./useEnvironments";
 import { scopeName } from "./environments";
 import { EnvironmentMenu } from "./components/EnvironmentMenu";
 import { ServiceMap } from "./map/ServiceMap";
-import { needsAttention } from "./health";
+import { attentionLabel, needsAttention } from "./health";
 import { ListView } from "./views/ListView";
 import { NodesView } from "./views/NodesView";
 import { ServiceDrawer } from "./drawer/ServiceDrawer";
@@ -96,6 +96,7 @@ export function App() {
   }, []);
 
   const trouble = useMemo(() => snapshot?.services.filter(needsAttention) ?? [], [snapshot]);
+  const attention = snapshot && attentionLabel(snapshot, trouble.length);
   const selectedService = snapshot?.services.find((s) => s.id === selected) ?? null;
 
   const openAttentionList = () => {
@@ -147,16 +148,14 @@ export function App() {
         </div>
 
         <div className="cv-top-center">
-          {!!snapshot?.services.length && (
+          {snapshot && (!!snapshot.services.length || attention) && (
             <button
-              className={`cv-health ${trouble.length ? "is-bad" : "is-ok"}`}
+              className={`cv-health ${attention ? "is-bad" : "is-ok"}`}
               onClick={openAttentionList}
-              disabled={!trouble.length}
+              disabled={!attention}
             >
-              {trouble.length ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
-              {trouble.length
-                ? `${trouble.length} service${trouble.length === 1 ? " needs" : "s need"} attention`
-                : `All ${snapshot.summary.services} services healthy`}
+              {attention ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
+              {attention ?? "No services need attention"}
             </button>
           )}
           {snapshot && (
@@ -243,7 +242,7 @@ export function App() {
               <div className="cv-empty">
                 <p className="cv-empty-title">Reading the cluster…</p>
               </div>
-            ) : scope && view !== "nodes" && !snapshot.services.length ? (
+            ) : scope && view !== "nodes" && !snapshot.services.length && !attention ? (
               <div className="cv-empty" role="status">
                 <p className="cv-empty-title">No services in this selection</p>
                 <button className="cv-btn is-secondary" onClick={() => changeScope("")}>Show all namespaces</button>

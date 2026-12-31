@@ -69,16 +69,19 @@ type ServiceHealth struct {
 // QueueTarget explicitly associates a Prometheus job and queue with a discovered
 // service. This avoids guessing the cluster or service from a queue name.
 type QueueTarget struct {
-	ServiceID string `json:"serviceId"`
-	Job       string `json:"job"`
-	VHost     string `json:"vhost"`
-	Queue     string `json:"queue"`
+	ServiceID    string `json:"serviceId"`
+	Job          string `json:"job"`
+	VHost        string `json:"vhost"`
+	Queue        string `json:"queue"`
+	MetricFamily string `json:"metricFamily,omitempty"`
 	// BrokerLabels selects one logical broker cluster within its namespace.
 	BrokerLabels     map[string]string `json:"brokerLabels,omitempty"`
 	WarningMessages  int64             `json:"warningMessages"`
 	CriticalMessages int64             `json:"criticalMessages"`
-	// Pull consumers and intentionally delayed queues can disable this check.
-	AllowNoConsumers bool `json:"allowNoConsumers"`
+	// MinConsumers applies even when idle. Discover selects all queues in the scoped vhost.
+	MinConsumers     int64 `json:"minConsumers,omitempty"`
+	Discover         bool  `json:"discover,omitempty"`
+	AllowNoConsumers bool  `json:"allowNoConsumers"`
 	// auto uses automatic delivery/get counters instead of manual acknowledgements.
 	AckMode string `json:"ackMode"`
 }
@@ -86,14 +89,15 @@ type QueueTarget struct {
 // QueueHealth shows flow as well as depth. Nil values indicate missing data.
 type QueueHealth struct {
 	QueueTarget
-	State       HealthState `json:"state"`
-	Reason      string      `json:"reason"`
-	Ready       *float64    `json:"ready,omitempty"`
-	Unacked     *float64    `json:"unacked,omitempty"`
-	Consumers   *float64    `json:"consumers,omitempty"`
-	PublishRate *float64    `json:"publishRate,omitempty"`
-	ProcessRate *float64    `json:"processRate,omitempty"`
-	ObservedAt  *time.Time  `json:"observedAt,omitempty"`
+	DiscoveryLimited bool        `json:"-"`
+	State            HealthState `json:"state"`
+	Reason           string      `json:"reason"`
+	Ready            *float64    `json:"ready,omitempty"`
+	Unacked          *float64    `json:"unacked,omitempty"`
+	Consumers        *float64    `json:"consumers,omitempty"`
+	PublishRate      *float64    `json:"publishRate,omitempty"`
+	ProcessRate      *float64    `json:"processRate,omitempty"`
+	ObservedAt       *time.Time  `json:"observedAt,omitempty"`
 }
 
 // TelemetrySample is a timestamped number from an optional monitoring source.
@@ -113,6 +117,7 @@ type VolumeSample struct {
 type TelemetryData struct {
 	Volumes    map[string]VolumeSample    // namespace/PVC
 	Throttling map[string]TelemetrySample // namespace/pod/container
+	Alerts     *AlertFeed
 	Queues     []QueueHealth
 }
 

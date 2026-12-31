@@ -60,6 +60,7 @@ export interface QueueHealth {
   publishRate?: number;
   processRate?: number;
   ackMode: "manual" | "auto";
+  minConsumers?: number;
   allowNoConsumers: boolean;
   warningMessages: number;
   criticalMessages: number;
@@ -150,7 +151,18 @@ export interface Entrypoint {
   class?: string;
 }
 
+export interface FiringAlert {
+  name: string;
+  namespace?: string;
+  resource?: string;
+  severity?: string;
+  summary?: string;
+  description?: string;
+  since?: string;
+}
+
 export interface Service {
+  alerts?: FiringAlert[];
   id: string;
   namespace: string;
   name: string;
@@ -196,6 +208,7 @@ export interface Workload {
 }
 
 export interface Snapshot {
+  alerts?: { source: string; available: boolean; unmatched?: FiringAlert[] };
   version: number;
   fetchedAt: string;
   summary: {

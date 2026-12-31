@@ -54,9 +54,14 @@ spec:
             - name: CLUSTERVIEW_NODES
               value: {{ .Values.scope.nodes | quote }}
             - name: CLUSTERVIEW_MONITORING
-              value: {{ omit .Values.monitoring "existingSecret" | toJson | quote }}
+              value: {{ omit .Values.monitoring "existingSecret" "alertmanagerExistingSecret" | toJson | quote }}
             {{- with .Values.monitoring.existingSecret }}
             - name: CLUSTERVIEW_MONITORING_BEARER_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ . | quote }}, key: bearerToken}
+            {{- end }}
+            {{- with .Values.monitoring.alertmanagerExistingSecret }}
+            - name: CLUSTERVIEW_ALERTMANAGER_BEARER_TOKEN
               valueFrom:
                 secretKeyRef: {name: {{ . | quote }}, key: bearerToken}
             {{- end }}
